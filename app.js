@@ -1301,7 +1301,7 @@ function showLockedModal(feature) {
     };
     
     const featureName = featureNames[feature] || 'Закрытый раздел';
-    if (window.openAccessRequest?.(featureName)) return;
+    if (window.openAccessRequest?.(featureName, feature)) return;
     modalTitle.textContent = featureName;
     if (modalPrice) {
         const product = currentState.products.find(item => item.id === feature);

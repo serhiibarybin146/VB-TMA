@@ -16,11 +16,11 @@
             <label for="request-comment">Комментарий <span>по желанию</span></label>
             <textarea id="request-comment" name="comment" rows="3" maxlength="500"
                 placeholder="Например, хочу узнать, как получить доступ"></textarea>
-            <button class="request-primary" type="submit">Проверить заявку</button>
-            <small>Приём заявок пока не подключён.</small>
+            <button class="request-primary" type="submit">Отправить заявку</button>
+            <p class="request-error" role="alert" hidden data-delivery-error></p>
         </form>
         <div class="request-confirmation" hidden>
-            <p tabindex="-1">Форма заполнена. Приём заявок пока не подключён.</p>
+            <p tabindex="-1">Заявка отправлена. Виктория сможет связаться с тобой в Telegram.</p>
             <button class="request-primary" type="button">Готово</button>
         </div>`;
     document.body.append(dialog);
@@ -41,17 +41,47 @@
         telegramError.hidden = false;
     });
     const confirmation = dialog.querySelector('.request-confirmation');
-    dialog.querySelector('.request-close').onclick = () => dialog.close();
+    dialog.querySelector('.request-close').onclick = () => { if (!submit.disabled) dialog.close(); };
     confirmation.querySelector('button').onclick = () => dialog.close();
-    form.addEventListener('submit', event => {
+    const submit = form.querySelector('button[type="submit"]');
+    const deliveryError = form.querySelector('[data-delivery-error]');
+    let feature;
+    form.addEventListener('submit', async event => {
         event.preventDefault();
-        form.hidden = true;
-        confirmation.hidden = false;
-        confirmation.querySelector('p').focus();
+        if (submit.disabled) return;
+        submit.disabled = true;
+        submit.textContent = 'Отправляем…';
+        deliveryError.hidden = true;
+        try {
+            const initData = window.Telegram?.WebApp?.initData;
+            if (!initData) throw new Error('TELEGRAM_REQUIRED');
+            await backendRequest('access-request', {
+                initData,
+                feature,
+                telegram: telegramInput.value.trim(),
+                comment: form.elements.comment.value.trim(),
+            });
+            form.hidden = true;
+            confirmation.hidden = false;
+            confirmation.querySelector('p').focus();
+        } catch (error) {
+            deliveryError.textContent = ['TELEGRAM_REQUIRED', 'UNAUTHORIZED'].includes(error.message)
+                ? 'Открой приложение через Telegram и попробуй снова.'
+                : 'Не удалось подтвердить отправку заявки. Попробуй позже.';
+            deliveryError.hidden = false;
+        } finally {
+            submit.disabled = false;
+            submit.textContent = 'Отправить заявку';
+        }
+    });
+    dialog.addEventListener('cancel', event => {
+        if (submit.disabled) event.preventDefault();
     });
     dialog.addEventListener('close', () => form.reset());
 
-    window.openAccessRequest = featureName => {
+    window.openAccessRequest = (featureName, featureKey) => {
+        feature = featureKey;
+        deliveryError.hidden = true;
         dialog.querySelector('.request-product').textContent = featureName;
         const username = currentState.user?.username?.trim().replace(/^@/, '');
         telegramInput.value = username ? '@' + username : '';
