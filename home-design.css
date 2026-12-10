@@ -185,6 +185,13 @@ body.home-redesign[data-home-design="cosmic"] {
 [data-home-design="cosmic"].home-redesign [data-card="compatibility"] { min-height: 92px; background: #162434b0; }
 [data-home-design="cosmic"].home-redesign [data-card="compatibility"] .home-card-art { color: #d595b1; }
 [data-home-design="cosmic"].home-redesign .card-tag.gold { background: #d9bb8920; color: #e2c592; }
+[data-home-design="cosmic"].home-redesign .matrix-card.locked .lock-header {
+    position: static;
+    display: flex;
+    width: fit-content;
+    max-width: 100%;
+    margin: 0 0 8px;
+}
 [data-home-design="cosmic"].home-redesign .tma-nav { background: #12212de8; border-color: #b5c7e32a; border-radius: 21px; box-shadow: 0 8px 30px #0006; }
 [data-home-design="cosmic"].home-redesign .nav-item { color: #a4b7ca; border-radius: 15px; }
 [data-home-design="cosmic"].home-redesign .nav-item.active { background: #c4d4f018; color: #d3e2fb; }

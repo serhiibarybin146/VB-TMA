@@ -25,7 +25,7 @@
  document.querySelector('.tma-main').append(page);
  const card=el('button','calendar-home-card');card.type='button';card.append(el('strong','','В разработке'));
  document.querySelector('#homeView .matrix-grid').append(card);
- const allowed=()=>['vik_vik937','serhiibarybin'].includes(currentState.user?.username?.toLowerCase()) || (['localhost','127.0.0.1'].includes(location.hostname)&&currentState.user?.id===900000002);
+ const allowed=()=>currentState.user?.username?.toLowerCase()==='vik_vik937' || (['localhost','127.0.0.1'].includes(location.hostname)&&currentState.user?.id===900000002);
  const syncAccess=()=>{card.disabled=!allowed();};
  document.addEventListener('app:state',syncAccess);syncAccess();
  const open=()=>{if(!allowed())return;showView('annualCalendarView');document.body.classList.add('calendar-page');window.scrollTo(0,0);};

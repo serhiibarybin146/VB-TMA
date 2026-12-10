@@ -1300,7 +1300,9 @@ function showLockedModal(feature) {
         'month_forecast': 'Прогноз на месяц'
     };
     
-    modalTitle.textContent = featureNames[feature] || 'Premium';
+    const featureName = featureNames[feature] || 'Закрытый раздел';
+    if (window.openAccessRequest?.(featureName)) return;
+    modalTitle.textContent = featureName;
     if (modalPrice) {
         const product = currentState.products.find(item => item.id === feature);
         modalPrice.textContent = product ? (product.price_cents / 100).toFixed(2) : FEATURE_PRICES[feature] || '0.00';
@@ -1395,7 +1397,7 @@ function updatePremiumUI() {
             card.classList.remove('locked');
             card.classList.add('primary');
 
-            // Remove entire lock-header (icon + Premium tag)
+            // Remove the lock icon and access label.
             const lockHeader = card.querySelector('.lock-header');
             if (lockHeader) lockHeader.remove();
 
