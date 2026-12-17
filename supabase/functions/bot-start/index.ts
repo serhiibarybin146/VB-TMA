@@ -18,15 +18,36 @@ Deno.serve(async request => {
     const valid = await crypto.subtle.verify('HMAC', key, bytes, encoder.encode('bot-start:' + timestamp + ':' + raw));
     if (!valid) return new Response(null, { status: 401 });
     const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-    const response = await fetch(Deno.env.get('SUPABASE_URL') + '/rest/v1/bot_starts?on_conflict=telegram_id', {
-        method: 'POST',
-        headers: {
-            apikey: serviceKey,
-            Authorization: 'Bearer ' + serviceKey,
-            'Content-Type': 'application/json',
-            Prefer: 'resolution=ignore-duplicates,return=minimal',
-        },
-        body: raw,
+    const { claim, release, ...start } = JSON.parse(raw);
+    const endpoint = Deno.env.get('SUPABASE_URL') + '/rest/v1/bot_starts';
+    const headers = {
+        apikey: serviceKey,
+        Authorization: 'Bearer ' + serviceKey,
+        'Content-Type': 'application/json',
+    };
+    if (!Number.isSafeInteger(start.telegram_id) || (claim && !/^[0-9a-f-]{36}$/.test(claim))) {
+        return new Response(null, { status: 400 });
+    }
+    if (!release) {
+        // Older webhook versions send the welcome themselves and use the database default.
+        const inserted = await fetch(endpoint + '?on_conflict=telegram_id', {
+            method: 'POST',
+            headers: { ...headers, Prefer: 'resolution=ignore-duplicates,return=minimal' },
+            body: JSON.stringify(claim ? { ...start, welcome_claim: null } : start),
+        });
+        if (!inserted.ok) return new Response(null, { status: 502 });
+    }
+    if (!claim) return new Response(null, { status: 204 });
+
+    // A conditional update selects a single sender even for simultaneous /start requests.
+    const condition = release ? 'eq.' + claim : 'is.null';
+    const result = await fetch(endpoint + '?telegram_id=eq.' + start.telegram_id +
+        '&welcome_claim=' + condition + '&select=telegram_id', {
+        method: 'PATCH',
+        headers: { ...headers, Prefer: 'return=representation' },
+        body: JSON.stringify({ welcome_claim: release ? null : claim }),
     });
-    return new Response(null, { status: response.ok ? 204 : 502 });
+    if (!result.ok) return new Response(null, { status: 502 });
+    const updated = await result.json();
+    return new Response(null, { status: !release && updated.length === 1 ? 201 : 204 });
 });

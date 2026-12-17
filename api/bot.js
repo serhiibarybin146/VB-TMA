@@ -1,12 +1,13 @@
-const { createHmac } = require('node:crypto');
+const { createHmac, randomUUID } = require('node:crypto');
 const { BlockList } = require('node:net');
 
 const telegramNetworks = new BlockList();
 telegramNetworks.addSubnet('149.154.160.0', 20);
 telegramNetworks.addSubnet('91.108.4.0', 22);
 
-async function recordStart(message, source, token) {
+async function recordStart(message, source, token, claim, release = false) {
     const body = JSON.stringify({
+        claim, release,
         telegram_id: message.from.id,
         username: message.from.username || null,
         first_name: message.from.first_name || null,
@@ -21,13 +22,14 @@ async function recordStart(message, source, token) {
         body,
         signal: AbortSignal.timeout(3500),
     });
-    if (!response.ok) console.error('Start tracking failed', response.status);
+    if (!response.ok) throw new Error('Start tracking failed: ' + response.status);
+    return response.status === 201;
 }
 
 module.exports = async (req, res) => {
     const token = process.env.BOT_TOKEN;
 
-    const welcomeVersion = '20261217.2';
+    const welcomeVersion = '20261217.3';
 
     if (!token) {
         console.error('BOT_TOKEN is not defined in environment variables');
@@ -43,9 +45,10 @@ module.exports = async (req, res) => {
             const start = message?.text?.match(/^\/start(?:@My_NumerologistBot)?(?: ([A-Za-z0-9_-]{1,64}))?$/i);
             if (start && message.chat?.type === 'private' && message.from?.id === message.chat.id) {
                 const ip = req.headers['x-real-ip'] || req.headers['x-vercel-forwarded-for'];
-                const tracking = ip && telegramNetworks.check(ip)
-                    ? recordStart(message, start[1], token).catch(() => console.error('Start tracking unavailable'))
-                    : Promise.resolve();
+                if (!ip || !telegramNetworks.check(ip)) return res.status(403).send('Forbidden');
+                const claim = randomUUID();
+                const firstStart = await recordStart(message, start[1], token, claim);
+                if (!firstStart) return res.status(200).send('OK');
                 const chatId = message.chat.id;
                 const text = "✨ Добро пожаловать в ваше Личное Пространство.\n\nЯ помогу вам расшифровать коды вашей даты рождения и создать территорию для глубокого анализа вашей личности. Без лишних глаз, только вы и ваша Матрица.\n\nГотовы начать? Нажмите «Личное пространство ✨🔮» ниже. 👇";
 
@@ -67,8 +70,9 @@ module.exports = async (req, res) => {
                 });
 
                 const result = await response.json();
-                await tracking;
                 if (!response.ok || !result.ok) {
+                    // Only release a claim when Telegram explicitly rejected delivery.
+                    if (result.ok === false) await recordStart(message, start[1], token, claim, true);
                     console.error('Telegram welcome delivery failed:', result.error_code);
                     return res.status(502).send('Delivery Error');
                 }
@@ -76,7 +80,7 @@ module.exports = async (req, res) => {
 
             return res.status(200).send('OK');
         } catch (error) {
-            console.error('Bot Error:', error);
+            console.error('Bot request failed');
             return res.status(500).send('Internal Error');
         }
     } else {
