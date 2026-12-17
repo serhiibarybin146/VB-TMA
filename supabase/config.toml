@@ -12,3 +12,7 @@ verify_jwt = false
 
 [functions.access-request]
 verify_jwt = false
+
+[functions.bot-start]
+# Signed by the bot webhook with a short-lived HMAC.
+verify_jwt = false
