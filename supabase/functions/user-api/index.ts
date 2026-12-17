@@ -29,7 +29,21 @@ Deno.serve(async req=>{
         // Never accept a client-supplied owner ID, filter or database table.
         const owner=String(user.id);
         if(body.action==='session') {
-            await database('users?on_conflict=id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates'},body:JSON.stringify({id:user.id,username:user.username||null,first_name:user.first_name||null,last_name:user.last_name||null,language_code:user.language_code||null})});
+            // Hash the verified launch signature so retries share a key without storing credentials.
+            const signature = new URLSearchParams(body.initData).get('hash')!;
+            const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(signature));
+            const sessionKey = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+            await database('rpc/record_app_visit', {
+                method: 'POST',
+                body: JSON.stringify({
+                    p_id: user.id,
+                    p_username: user.username || null,
+                    p_first_name: user.first_name || null,
+                    p_last_name: user.last_name || null,
+                    p_language_code: user.language_code || null,
+                    p_session_key: sessionKey,
+                }),
+            });
             return reply({user:{id:user.id,username:user.username,first_name:user.first_name,last_name:user.last_name,photo_url:user.photo_url}});
         }
         if(body.action==='permissions') {
