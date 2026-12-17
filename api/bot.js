@@ -27,7 +27,7 @@ async function recordStart(message, source, token) {
 module.exports = async (req, res) => {
     const token = process.env.BOT_TOKEN;
 
-    const welcomeVersion = '20261217.1';
+    const welcomeVersion = '20261217.2';
 
     if (!token) {
         console.error('BOT_TOKEN is not defined in environment variables');
@@ -47,7 +47,7 @@ module.exports = async (req, res) => {
                     ? recordStart(message, start[1], token).catch(() => console.error('Start tracking unavailable'))
                     : Promise.resolve();
                 const chatId = message.chat.id;
-                const text = '<b>Мой личный Нумеролог</b>\nЛичное пространство от Виктории Барыбиной ✨\n\nВаша матрица, прогнозы и персональные разборы — в одном месте.\n\nНачните с <b>основной матрицы</b>: откройте приложение и введите дату рождения.\n\nВаши сохранённые расчёты и приобретённые продукты будут доступны здесь при следующих входах.';
+                const text = "✨ Добро пожаловать в ваше Личное Пространство.\n\nЯ помогу вам расшифровать коды вашей даты рождения и создать территорию для глубокого анализа вашей личности. Без лишних глаз, только вы и ваша Матрица.\n\nГотовы начать? Нажмите «Личное пространство ✨🔮» ниже. 👇";
 
                 const response = await fetch(`${baseUrl}/sendMessage`, {
                     method: 'POST',
@@ -55,11 +55,10 @@ module.exports = async (req, res) => {
                     body: JSON.stringify({
                         chat_id: chatId,
                         text: text,
-                        parse_mode: 'HTML',
                         reply_markup: {
                             inline_keyboard: [[
                                 {
-                                    text: "Открыть личное пространство →",
+                                    text: "Личное пространство ✨🔮",
                                     web_app: { url: "https://tma.viktoriibarybina.com/" }
                                 }
                             ]]
