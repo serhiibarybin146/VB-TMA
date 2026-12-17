@@ -7,7 +7,7 @@ telegramNetworks.addSubnet('91.108.4.0', 22);
 
 async function recordStart(message, source, token, claim, release = false) {
     const body = JSON.stringify({
-        claim, release,
+        claim, release, messageId: message.message_id,
         telegram_id: message.from.id,
         username: message.from.username || null,
         first_name: message.from.first_name || null,
@@ -23,13 +23,15 @@ async function recordStart(message, source, token, claim, release = false) {
         signal: AbortSignal.timeout(3500),
     });
     if (!response.ok) throw new Error('Start tracking failed: ' + response.status);
-    return response.status === 201;
+    if (response.status === 201) return 'welcome';
+    if (response.status === 200 && (await response.json()).removeCommand === true) return 'delete';
+    return 'ignore';
 }
 
 module.exports = async (req, res) => {
     const token = process.env.BOT_TOKEN;
 
-    const welcomeVersion = '20261217.3';
+    const welcomeVersion = '20261217.4';
 
     if (!token) {
         console.error('BOT_TOKEN is not defined in environment variables');
@@ -47,9 +49,21 @@ module.exports = async (req, res) => {
                 const ip = req.headers['x-real-ip'] || req.headers['x-vercel-forwarded-for'];
                 if (!ip || !telegramNetworks.check(ip)) return res.status(403).send('Forbidden');
                 const claim = randomUUID();
-                const firstStart = await recordStart(message, start[1], token, claim);
-                if (!firstStart) return res.status(200).send('OK');
+                const action = await recordStart(message, start[1], token, claim);
                 const chatId = message.chat.id;
+                if (action === 'delete') {
+                    const deleted = await fetch(`${baseUrl}/deleteMessage`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ chat_id: chatId, message_id: message.message_id }),
+                        signal: AbortSignal.timeout(3500),
+                    });
+                    if (deleted.status === 429 || deleted.status >= 500) {
+                        return res.status(503).send('Retry later');
+                    }
+                    if (!deleted.ok) console.warn('Repeat start deletion failed:', deleted.status);
+                }
+                if (action !== 'welcome') return res.status(200).send('OK');
                 const text = "✨ Добро пожаловать в ваше Личное Пространство.\n\nЯ помогу вам расшифровать коды вашей даты рождения и создать территорию для глубокого анализа вашей личности. Без лишних глаз, только вы и ваша Матрица.\n\nГотовы начать? Нажмите «Личное пространство ✨🔮» ниже. 👇";
 
                 const response = await fetch(`${baseUrl}/sendMessage`, {

@@ -18,7 +18,7 @@ Deno.serve(async request => {
     const valid = await crypto.subtle.verify('HMAC', key, bytes, encoder.encode('bot-start:' + timestamp + ':' + raw));
     if (!valid) return new Response(null, { status: 401 });
     const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-    const { claim, release, ...start } = JSON.parse(raw);
+    const { claim, release, messageId, ...start } = JSON.parse(raw);
     const endpoint = Deno.env.get('SUPABASE_URL') + '/rest/v1/bot_starts';
     const headers = {
         apikey: serviceKey,
@@ -45,9 +45,22 @@ Deno.serve(async request => {
         '&welcome_claim=' + condition + '&select=telegram_id', {
         method: 'PATCH',
         headers: { ...headers, Prefer: 'return=representation' },
-        body: JSON.stringify({ welcome_claim: release ? null : claim }),
+        body: JSON.stringify({
+            welcome_claim: release ? null : claim,
+            welcome_message_id: release ? null : messageId,
+        }),
     });
     if (!result.ok) return new Response(null, { status: 502 });
     const updated = await result.json();
-    return new Response(null, { status: !release && updated.length === 1 ? 201 : 204 });
+    if (release || !Number.isSafeInteger(messageId)) {
+        return new Response(null, { status: !release && updated.length === 1 ? 201 : 204 });
+    }
+    if (updated.length === 1) return new Response(null, { status: 201 });
+
+    // A redelivery of the original update must leave the first command in chat.
+    const lookup = await fetch(endpoint + '?telegram_id=eq.' + start.telegram_id +
+        '&welcome_claim=not.is.null&select=welcome_message_id', { headers });
+    if (!lookup.ok) return new Response(null, { status: 502 });
+    const [first] = await lookup.json();
+    return Response.json({ removeCommand: !!first && first.welcome_message_id !== messageId });
 });
